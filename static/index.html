@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mail → Obligations</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --text: #e8eef4;
+      --muted: #8b9aab;
+      --accent: #3d9df0;
+      --warn: #e6a23c;
+      --crit: #e85d6c;
+      --ok: #5bd39a;
+      --border: #2a3544;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(1200px 600px at 20% -10%, #1a2a3d 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    main { max-width: 920px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1 { font-size: 1.65rem; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 0.35rem; }
+    .sub { color: var(--muted); margin: 0 0 1.75rem; font-size: 0.95rem; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.35rem;
+      margin-bottom: 1.25rem;
+    }
+    .drop {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem 1rem;
+      text-align: center;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .drop:hover, .drop.drag { border-color: var(--accent); background: rgba(61, 157, 240, 0.06); }
+    input[type="file"] { display: none; }
+    button {
+      background: var(--accent);
+      color: #061018;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 1rem; }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.demo { border-color: var(--warn); color: var(--warn); }
+    .badge.critical { border-color: var(--crit); color: var(--crit); }
+    .badge.high { border-color: #f0a04d; color: #f0a04d; }
+    .grid { display: grid; gap: 1rem; }
+    @media (min-width: 720px) { .grid.cols-2 { grid-template-columns: 1fr 1fr; } }
+    h2 { font-size: 1rem; margin: 0 0 0.65rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+    ul { margin: 0; padding-left: 1.1rem; }
+    li { margin: 0.35rem 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.45rem 0.35rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    pre {
+      background: #111820;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      overflow: auto;
+      font-size: 0.78rem;
+      color: #c9d6e5;
+    }
+    .err { color: var(--crit); font-size: 0.9rem; margin-top: 0.75rem; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mail → Obligations</h1>
+    <p class="sub">Upload a PDF or photo of postal mail. The app extracts due dates, amounts, urgency, and action items—then saves a JSON archive and optional calendar file.</p>
+
+    <section class="panel">
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload mail file">
+        <strong>Drop a file here</strong> or click to browse<br />
+        <span style="font-size:0.85rem">PDF, PNG, JPG, WEBP</span>
+      </div>
+      <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*" />
+      <div class="row">
+        <button type="button" id="browse">Browse</button>
+        <button type="button" class="secondary" id="run" disabled>Extract obligations</button>
+        <span id="fname" class="badge" style="display:none"></span>
+      </div>
+      <div class="err" id="err" style="display:none"></div>
+    </section>
+
+    <section class="panel" id="out" style="display:none">
+      <div class="row" style="margin-top:0">
+        <span id="demoBadge" class="badge" style="display:none">Demo mode (no API key)</span>
+        <span id="urgBadge" class="badge"></span>
+        <span style="flex:1"></span>
+        <a id="ics" href="#" style="display:none">Download .ics</a>
+      </div>
+      <p id="summary" style="margin:1rem 0 0;font-size:1rem"></p>
+      <div class="grid cols-2" style="margin-top:1.25rem">
+        <div>
+          <h2>Amounts</h2>
+          <div id="amounts"></div>
+        </div>
+        <div>
+          <h2>Due dates</h2>
+          <ul id="dates"></ul>
+        </div>
+        <div>
+          <h2>Action items</h2>
+          <ul id="actions"></ul>
+        </div>
+        <div>
+          <h2>Reminders</h2>
+          <ul id="rems"></ul>
+        </div>
+      </div>
+      <div style="margin-top:1.25rem">
+        <h2>Red flags</h2>
+        <ul id="flags"></ul>
+      </div>
+      <div style="margin-top:1.25rem">
+        <h2>Raw JSON</h2>
+        <pre id="raw"></pre>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 style="margin-bottom:0.75rem">Recent archive</h2>
+      <div id="arch" style="font-size:0.9rem;color:var(--muted)">Loading…</div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const drop = $("drop");
+    const fileInput = $("file");
+    const browse = $("browse");
+    const run = $("run");
+    const fname = $("fname");
+    const err = $("err");
+    const out = $("out");
+    let lastFile = null;
+    let lastId = null;
+
+    function setErr(msg) {
+      err.style.display = msg ? "block" : "none";
+      err.textContent = msg || "";
+    }
+
+    browse.addEventListener("click", () => fileInput.click());
+    drop.addEventListener("click", () => fileInput.click());
+    drop.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+
+    ["dragenter", "dragover"].forEach((ev) => {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("drag"); });
+    });
+    ["dragleave", "drop"].forEach((ev) => {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("drag"); });
+    });
+    drop.addEventListener("drop", (e) => {
+      const f = e.dataTransfer.files?.[0];
+      if (f) pickFile(f);
+    });
+
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files?.[0];
+      if (f) pickFile(f);
+    });
+
+    function pickFile(f) {
+      lastFile = f;
+      fname.style.display = "inline-block";
+      fname.textContent = f.name;
+      run.disabled = false;
+      setErr("");
+    }
+
+    run.addEventListener("click", async () => {
+      if (!lastFile) return;
+      setErr("");
+      run.disabled = true;
+      const fd = new FormData();
+      fd.append("file", lastFile);
+      try {
+        const res = await fetch("/api/extract", { method: "POST", body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const d = data.detail;
+          const detail =
+            typeof d === "string"
+              ? d
+              : Array.isArray(d)
+                ? d.map((x) => x.msg || JSON.stringify(x)).join("; ")
+                : res.statusText || "Request failed";
+          throw new Error(detail);
+        }
+        render(data);
+        loadArchive();
+      } catch (e) {
+        setErr(String(e.message || e));
+      } finally {
+        run.disabled = false;
+      }
+    });
+
+    function render(data) {
+      const ex = data.extraction || {};
+      lastId = data.id;
+      out.style.display = "block";
+      $("demoBadge").style.display = data.demo_mode ? "inline-block" : "none";
+      const u = (ex.urgency || "medium").toLowerCase();
+      const ub = $("urgBadge");
+      ub.textContent = "Urgency: " + (ex.urgency || "?");
+      ub.className = "badge " + (u === "critical" ? "critical" : u === "high" ? "high" : "");
+      $("summary").textContent = ex.summary || "";
+      const amounts = ex.amounts || [];
+      $("amounts").innerHTML = amounts.length
+        ? "<table><thead><tr><th>Amount</th><th>CCY</th><th>Note</th></tr></thead><tbody>" +
+          amounts.map((a) =>
+            "<tr><td>" + esc(a.amount) + "</td><td>" + esc(a.currency) + "</td><td>" + esc(a.description) + "</td></tr>"
+          ).join("") + "</tbody></table>"
+        : "<span style='color:var(--muted)'>None detected</span>";
+      const dates = ex.due_dates || [];
+      $("dates").innerHTML = dates.length ? dates.map((d) => "<li>" + esc(d) + "</li>").join("") : "<li style='color:var(--muted)'>None</li>";
+      const acts = ex.action_items || [];
+      $("actions").innerHTML = acts.length
+        ? acts.map((a) => "<li><strong>" + esc(a.title) + "</strong>" +
+            (a.due_date ? " — due " + esc(a.due_date) : "") +
+            (a.priority ? " (" + esc(a.priority) + ")" : "") + "</li>").join("")
+        : "<li style='color:var(--muted)'>None</li>";
+      const rems = ex.reminders_suggested || [];
+      $("rems").innerHTML = rems.length ? rems.map((r) => "<li>" + esc(r) + "</li>").join("") : "<li style='color:var(--muted)'>None</li>";
+      const flags = ex.red_flags || [];
+      $("flags").innerHTML = flags.length ? flags.map((r) => "<li>" + esc(r) + "</li>").join("") : "<li style='color:var(--muted)'>None</li>";
+      $("raw").textContent = JSON.stringify(ex, null, 2);
+      const ics = $("ics");
+      if (data.id) {
+        ics.style.display = "inline";
+        ics.href = "/api/archive/" + data.id + "/calendar.ics";
+        ics.download = data.id + ".ics";
+      } else {
+        ics.style.display = "none";
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function loadArchive() {
+      const el = $("arch");
+      try {
+        const res = await fetch("/api/archive");
+        const rows = await res.json();
+        if (!rows.length) {
+          el.textContent = "No uploads yet.";
+          return;
+        }
+        el.innerHTML = "<table><thead><tr><th>When</th><th>File</th><th>Urgency</th></tr></thead><tbody>" +
+          rows.map((r) =>
+            "<tr><td>" + esc(r.saved_at) + "</td><td><a href=\"/api/archive/" + esc(r.id) + "\">" + esc(r.filename) + "</a></td><td>" + esc(r.urgency) + "</td></tr>"
+          ).join("") + "</tbody></table>";
+      } catch {
+        el.textContent = "Could not load archive.";
+      }
+    }
+    loadArchive();
+  </script>
+</body>
+</html>
